@@ -184,6 +184,17 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content" />
 
+    <!-- Elapsed / total time, expanded view only -->
+    <TextView
+        android:id="@+id/media_time"
+        android:fontFamily="@*android:string/config_headlineFontFamily"
+        android:singleLine="true"
+        style="@style/MediaPlayer.Subtitle"
+        android:textSize="12sp"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:visibility="gone" />
+
     <ImageButton
         android:id="@+id/actionPlayPause"
         style="@style/MediaPlayer.SessionAction.Primary"

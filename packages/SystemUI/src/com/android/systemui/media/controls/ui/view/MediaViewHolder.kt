@@ -60,6 +60,8 @@ class MediaViewHolder constructor(itemView: View) {
     val scrubbingElapsedTimeView: TextView =
         itemView.requireViewById(R.id.media_scrubbing_elapsed_time)
     val scrubbingTotalTimeView: TextView = itemView.requireViewById(R.id.media_scrubbing_total_time)
+    // Persistent "elapsed / total" label above the bottom row (expanded view only)
+    val timeView: TextView = itemView.requireViewById(R.id.media_time)
 
     val gutsViewHolder = GutsViewHolder(itemView)
 
@@ -165,6 +167,7 @@ class MediaViewHolder constructor(itemView: View) {
                 R.id.header_title,
                 R.id.header_artist,
                 R.id.media_explicit_indicator,
+                R.id.media_time,
                 R.id.actionPlayPause,
             )
 

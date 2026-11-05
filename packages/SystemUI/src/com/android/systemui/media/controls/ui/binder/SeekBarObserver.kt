@@ -109,6 +109,7 @@ open class SeekBarObserver(private val holder: MediaViewHolder) :
             holder.seekBar.contentDescription = ""
             holder.scrubbingElapsedTimeView.text = ""
             holder.scrubbingTotalTimeView.text = ""
+            holder.timeView.text = ""
             return
         }
 
@@ -117,8 +118,7 @@ open class SeekBarObserver(private val holder: MediaViewHolder) :
 
         holder.seekBar.thumb.alpha = if (data.seekAvailable) 255 else 0
         holder.seekBar.isEnabled = data.seekAvailable
-        progressDrawable?.animate =
-            data.playing && !data.scrubbing && animationEnabled && data.listening
+        progressDrawable?.animate = false
         progressDrawable?.transitionEnabled = !data.seekAvailable
 
         if (holder.seekBar.maxHeight != seekBarEnabledMaxHeight) {
@@ -151,6 +151,11 @@ open class SeekBarObserver(private val holder: MediaViewHolder) :
             val elapsedTimeString = DateUtils.formatElapsedTime(it / DateUtils.SECOND_IN_MILLIS)
             if (data.scrubbing) {
                 holder.scrubbingElapsedTimeView.text = elapsedTimeString
+            }
+
+            val timeText = "$elapsedTimeString / $totalTimeString"
+            if (holder.timeView.text.toString() != timeText) {
+                holder.timeView.text = timeText
             }
 
             holder.seekBar.contentDescription =

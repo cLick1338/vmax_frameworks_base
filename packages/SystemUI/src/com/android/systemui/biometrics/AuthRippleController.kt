@@ -481,7 +481,7 @@ constructor(
     }
 
     companion object {
-        const val RIPPLE_ANIMATION_DURATION: Long = 800
+        const val RIPPLE_ANIMATION_DURATION: Long = 600
         const val TAG = "AuthRippleController"
     }
 }

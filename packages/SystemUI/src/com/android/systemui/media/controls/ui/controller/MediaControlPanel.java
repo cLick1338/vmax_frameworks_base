@@ -1193,6 +1193,8 @@ public class MediaControlPanel {
         ConstraintSet expandedSet = mMediaViewController.getExpandedLayout();
         expandedSet.setVisibility(R.id.media_progress_bar, getSeekBarVisibility());
         expandedSet.setAlpha(R.id.media_progress_bar, mIsSeekBarEnabled ? 1.0f : 0.0f);
+        // Persistent elapsed / total label, shown whenever the seekbar is active.
+        setVisibleAndAlpha(expandedSet, R.id.media_time, mIsSeekBarEnabled);
     }
 
     private int getSeekBarVisibility() {
@@ -1365,10 +1367,8 @@ public class MediaControlPanel {
         ConstraintSet collapsedSet = mMediaViewController.getCollapsedLayout();
         ConstraintSet expandedSet = mMediaViewController.getExpandedLayout();
         boolean showInCompact = SEMANTIC_ACTIONS_COMPACT.contains(buttonId);
-        boolean hideWhenScrubbing = SEMANTIC_ACTIONS_HIDE_WHEN_SCRUBBING.contains(buttonId);
-        boolean shouldBeHiddenDueToScrubbing =
-                scrubbingTimeViewsEnabled(semanticActions) && hideWhenScrubbing && mIsScrubbing;
-        boolean visible = mediaAction != null && !shouldBeHiddenDueToScrubbing;
+        // Prev/next stay visible while scrubbing; time is shown in the persistent time label.
+        boolean visible = mediaAction != null;
 
         int notVisibleValue;
         if ((buttonId == R.id.actionPrev && semanticActions.getReservePrev())
@@ -1400,9 +1400,9 @@ public class MediaControlPanel {
         int elapsedTimeId = mMediaViewHolder.getScrubbingElapsedTimeView().getId();
         int totalTimeId = mMediaViewHolder.getScrubbingTotalTimeView().getId();
 
-        boolean visible = scrubbingTimeViewsEnabled(data.getSemanticActions()) && mIsScrubbing;
-        setVisibleAndAlpha(expandedSet, elapsedTimeId, visible);
-        setVisibleAndAlpha(expandedSet, totalTimeId, visible);
+        // The scrubbing-only time views are replaced by the persistent time label.
+        setVisibleAndAlpha(expandedSet, elapsedTimeId, false);
+        setVisibleAndAlpha(expandedSet, totalTimeId, false);
         // Collapsed view is always GONE as set in XML, so doesn't need to be updated dynamically
     }
 

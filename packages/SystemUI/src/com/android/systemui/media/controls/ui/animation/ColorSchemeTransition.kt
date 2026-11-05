@@ -205,6 +205,7 @@ internal constructor(
             ::textSecondaryFromScheme
         ) { textSecondary ->
             mediaViewHolder.artistText.setTextColor(textSecondary)
+            mediaViewHolder.timeView.setTextColor(textSecondary)
         }
 
     val textTertiary =
