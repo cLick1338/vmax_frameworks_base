@@ -23,6 +23,8 @@ import android.content.pm.UserInfo;
 import android.hardware.biometrics.fingerprint.ISession;
 import android.hardware.biometrics.fingerprint.SensorProps;
 import android.hardware.biometrics.fingerprint.V2_1.IBiometricsFingerprint;
+import android.hidl.manager.V1_0.IServiceManager;
+import android.hidl.manager.V1_0.IServiceNotification;
 import android.os.Handler;
 import android.os.IHwBinder;
 import android.os.RemoteException;
@@ -64,6 +66,21 @@ public class HidlToAidlSensorAdapter extends Sensor implements IHwBinder.DeathRe
     private int mCurrentUserId = UserHandle.USER_NULL;
     private IBiometricsFingerprint mDaemon;
     private AidlSession mSession;
+    // Vmax: park start-user while the HAL is absent instead of retrying in a tight loop
+    private static final long HAL_WAIT_RETRY_MS = 60_000;
+    private Runnable mPendingHalWait;
+    private boolean mHalNotificationRegistered;
+    private boolean mHalWaitLogged;
+    private final IServiceNotification.Stub mHalNotification = new IServiceNotification.Stub() {
+        @Override
+        public void onRegistration(String fqName, String name, boolean preexisting) {
+            getHandler().post(() -> {
+                if (mPendingHalWait != null) {
+                    mPendingHalWait.run();
+                }
+            });
+        }
+    };
 
     private final StartUserClient.UserStartedCallback<AidlSession> mUserStartedCallback =
             (newUserId, newUser, halInterfaceVersion) -> {
@@ -220,6 +237,7 @@ public class HidlToAidlSensorAdapter extends Sensor implements IHwBinder.DeathRe
             return null;
         }
 
+        mHalWaitLogged = false;
         mDaemon.asBinder().linkToDeath(this, 0 /* flags */);
         scheduleLoadAuthenticatorIds();
         mInternalCleanupRunnable.run();
@@ -261,20 +279,83 @@ public class HidlToAidlSensorAdapter extends Sensor implements IHwBinder.DeathRe
             @Override
             public StartUserClient<ISession, AidlSession> getStartUserClient(int newUserId) {
                 return getFingerprintUpdateActiveUserClient(newUserId,
-                        false /* forceUpdateAuthenticatorId */);
+                        false /* forceUpdateAuthenticatorId */, true /* waitForHal */);
             }
         };
     }
 
     private FingerprintUpdateActiveUserClient getFingerprintUpdateActiveUserClient(int newUserId,
             boolean forceUpdateAuthenticatorIds) {
+        return getFingerprintUpdateActiveUserClient(newUserId, forceUpdateAuthenticatorIds,
+                false /* waitForHal */);
+    }
+
+    private FingerprintUpdateActiveUserClient getFingerprintUpdateActiveUserClient(int newUserId,
+            boolean forceUpdateAuthenticatorIds, boolean waitForHal) {
+        final boolean hasEnrolled = !getFingerprintUtilsInstance().getBiometricsForUser(
+                getContext(), newUserId).isEmpty();
+        if (!waitForHal) {
+            return new FingerprintUpdateActiveUserClient(getContext(),
+                    () -> getSession().getSession(), newUserId, TAG,
+                    getSensorProperties().sensorId, BiometricLogger.ofUnknown(getContext()),
+                    getBiometricContext(), () -> mCurrentUserId, hasEnrolled,
+                    getAuthenticatorIds(), forceUpdateAuthenticatorIds, mUserStartedCallback);
+        }
         return new FingerprintUpdateActiveUserClient(getContext(),
                 () -> getSession().getSession(), newUserId, TAG,
                 getSensorProperties().sensorId, BiometricLogger.ofUnknown(getContext()),
-                getBiometricContext(), () -> mCurrentUserId,
-                !getFingerprintUtilsInstance().getBiometricsForUser(getContext(),
-                newUserId).isEmpty(), getAuthenticatorIds(), forceUpdateAuthenticatorIds,
-                mUserStartedCallback);
+                getBiometricContext(), () -> mCurrentUserId, hasEnrolled,
+                getAuthenticatorIds(), forceUpdateAuthenticatorIds, mUserStartedCallback) {
+            @Override
+            protected void startHalOperation() {
+                if (getIBiometricsFingerprint() == null) {
+                    waitForHal(this, this::startHalOperation);
+                    return;
+                }
+                super.startHalOperation();
+            }
+        };
+    }
+
+    // Vmax: resume on HAL registration, with a slow fallback retry
+    private void waitForHal(@NonNull FingerprintUpdateActiveUserClient client,
+            @NonNull Runnable retry) {
+        if (!mHalWaitLogged) {
+            Slog.w(TAG, "Fingerprint HAL unavailable, waiting for it to register");
+            mHalWaitLogged = true;
+        }
+        registerHalNotification();
+        final Handler handler = getHandler();
+        if (mPendingHalWait != null) {
+            handler.removeCallbacks(mPendingHalWait);
+        }
+        mPendingHalWait = new Runnable() {
+            @Override
+            public void run() {
+                handler.removeCallbacks(this);
+                if (mPendingHalWait != this) {
+                    return;
+                }
+                mPendingHalWait = null;
+                if (!client.isAlreadyDone()) {
+                    retry.run();
+                }
+            }
+        };
+        handler.postDelayed(mPendingHalWait, HAL_WAIT_RETRY_MS);
+    }
+
+    private void registerHalNotification() {
+        if (mHalNotificationRegistered) {
+            return;
+        }
+        try {
+            final IServiceManager sm = IServiceManager.getService();
+            mHalNotificationRegistered = sm != null && sm.registerForNotifications(
+                    IBiometricsFingerprint.kInterfaceName, "default", mHalNotification);
+        } catch (RemoteException e) {
+            Slog.w(TAG, "Failed to register for fingerprint HAL notifications", e);
+        }
     }
 
     private void scheduleLoadAuthenticatorIds() {
