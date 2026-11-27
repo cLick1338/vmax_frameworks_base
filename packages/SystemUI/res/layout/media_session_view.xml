@@ -188,6 +188,7 @@
     <TextView
         android:id="@+id/media_time"
         android:fontFamily="@*android:string/config_headlineFontFamily"
+        android:fontFeatureSettings="tnum"
         android:singleLine="true"
         style="@style/MediaPlayer.Subtitle"
         android:textSize="12sp"
