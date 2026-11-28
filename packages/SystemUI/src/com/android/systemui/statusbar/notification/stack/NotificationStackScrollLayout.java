@@ -5286,6 +5286,9 @@ public class NotificationStackScrollLayout
                 && (getQsExpansionFraction() == 1 || qsExpansionFraction == 1);
         mQsExpansionFraction = qsExpansionFraction;
         updateUseRoundedRectClipping();
+        if (qsExpansionFraction == 1f && mEmptyShadeView != null) {
+            mEmptyShadeView.setVisible(false, false);
+        }
 
         // If notifications are scrolled,
         // clear out scrollY by the time we push notifications offscreen
