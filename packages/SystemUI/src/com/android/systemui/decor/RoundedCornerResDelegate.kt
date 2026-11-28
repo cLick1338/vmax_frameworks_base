@@ -21,6 +21,7 @@ import android.annotation.DrawableRes
 import android.content.res.Resources
 import android.graphics.drawable.Drawable
 import android.util.DisplayUtils
+import android.util.DisplayMetrics
 import android.util.Size
 import android.view.RoundedCorners
 import com.android.systemui.Dumpable
@@ -70,6 +71,8 @@ class RoundedCornerResDelegateImpl(
     override var bottomRoundedSize = Size(0, 0)
         private set
 
+    private var drawableDensityDpi = DisplayMetrics.DENSITY_DEVICE_STABLE
+
     override var physicalPixelDisplaySizeRatio: Float = 1f
         set(value) {
             if (field == value) {
@@ -100,6 +103,7 @@ class RoundedCornerResDelegateImpl(
     }
 
     private fun reloadRes() {
+        drawableDensityDpi = res.displayMetrics.densityDpi
         val configIdx = DisplayUtils.getDisplayUniqueIdConfigIndex(res, displayUniqueId)
 
         val hasDefaultRadius = RoundedCorners.getRoundedCornerRadius(res, displayUniqueId) > 0
@@ -128,17 +132,19 @@ class RoundedCornerResDelegateImpl(
             bottomRoundedSize = Size(it.intrinsicWidth, it.intrinsicHeight)
         }
 
-        if (physicalPixelDisplaySizeRatio != 1f) {
+        val scale = physicalPixelDisplaySizeRatio *
+            DisplayMetrics.DENSITY_DEVICE_STABLE / drawableDensityDpi
+        if (scale != 1f) {
             if (topRoundedSize.width != 0) {
                 topRoundedSize = Size(
-                    (physicalPixelDisplaySizeRatio * topRoundedSize.width + 0.5f).toInt(),
-                    (physicalPixelDisplaySizeRatio * topRoundedSize.height + 0.5f).toInt()
+                    (scale * topRoundedSize.width + 0.5f).toInt(),
+                    (scale * topRoundedSize.height + 0.5f).toInt()
                 )
             }
             if (bottomRoundedSize.width != 0) {
                 bottomRoundedSize = Size(
-                    (physicalPixelDisplaySizeRatio * bottomRoundedSize.width + 0.5f).toInt(),
-                    (physicalPixelDisplaySizeRatio * bottomRoundedSize.height + 0.5f).toInt()
+                    (scale * bottomRoundedSize.width + 0.5f).toInt(),
+                    (scale * bottomRoundedSize.height + 0.5f).toInt()
                 )
             }
         }
