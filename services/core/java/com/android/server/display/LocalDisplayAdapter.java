@@ -238,8 +238,8 @@ final class LocalDisplayAdapter extends DisplayAdapter {
         private float mSdrBrightnessState = PowerManager.BRIGHTNESS_INVALID_FLOAT;
         private float mCurrentHdrSdrRatio = Float.NaN;
         // Vmax: coalesce ratio updates during brightness ramps; each one makes HDR apps reallocate
-        private static final long HDR_SDR_RATIO_MIN_INTERVAL_MS = 500;
-        private static final long HDR_SDR_RATIO_SETTLE_MS = 150;
+        private static final long HDR_SDR_RATIO_MIN_INTERVAL_MS = 100;
+        private static final long HDR_SDR_RATIO_SETTLE_MS = 50;
         private float mPendingHdrSdrRatio = Float.NaN;
         private long mLastHdrSdrRatioUpdateMs;
         private final Runnable mPublishHdrSdrRatio = () -> {
