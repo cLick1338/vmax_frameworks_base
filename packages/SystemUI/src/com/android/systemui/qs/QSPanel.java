@@ -267,6 +267,11 @@ public class QSPanel extends LinearLayout {
         addView(view, 0);
         mBrightnessView = view;
         mAutoBrightnessView = view.findViewById(R.id.brightness_icon);
+        if (mIsAutomaticBrightnessAvailable) {
+            updateViewVisibilityForTuningValue(mAutoBrightnessView,
+                    LineageSettings.Secure.getString(mContext.getContentResolver(),
+                            LineageSettings.Secure.QS_SHOW_AUTO_BRIGHTNESS));
+        }
 
         setBrightnessViewMargin();
 
