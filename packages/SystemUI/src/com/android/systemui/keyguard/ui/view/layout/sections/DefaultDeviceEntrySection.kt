@@ -115,8 +115,6 @@ constructor(
         val isUdfpsSupported = deviceEntryIconViewModel.get().isUdfpsSupported.value
 
         val scaleFactor: Float = authController.scaleFactor
-        val mBottomPaddingPx =
-            context.resources.getDimensionPixelSize(customR.dimen.lock_icon_margin_bottom)
         val bounds = windowManager.currentWindowMetrics.bounds
         var widthPixels = bounds.right.toFloat()
         if (featureFlags.isEnabled(Flags.LOCKSCREEN_ENABLE_LANDSCAPE)) {
@@ -129,6 +127,10 @@ constructor(
         val defaultDensity =
             DisplayMetrics.DENSITY_DEVICE_STABLE.toFloat() /
                 DisplayMetrics.DENSITY_DEFAULT.toFloat()
+        val mBottomPaddingPx =
+            (context.resources.getDimension(customR.dimen.lock_icon_margin_bottom) /
+                    context.resources.displayMetrics.density * defaultDensity)
+                .toInt()
         val iconRadiusPx = (defaultDensity * 36).toInt()
 
         if (isUdfpsSupported) {

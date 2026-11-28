@@ -148,7 +148,9 @@ constructor(
             } else {
                 val scaleFactor = authController.scaleFactor
                 val bottomPaddingPx =
-                    context.resources.getDimensionPixelSize(customR.dimen.lock_icon_margin_bottom)
+                    (context.resources.getDimension(customR.dimen.lock_icon_margin_bottom) /
+                            context.resources.displayMetrics.density * defaultDensity)
+                        .toInt()
                 val heightPx = windowViewBounds.bottom.toFloat()
 
                 Pair(
