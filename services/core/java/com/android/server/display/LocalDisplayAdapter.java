@@ -33,6 +33,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.os.SystemProperties;
 import android.os.Trace;
 import android.util.DisplayUtils;
@@ -236,6 +237,16 @@ final class LocalDisplayAdapter extends DisplayAdapter {
         private float mBrightnessState = PowerManager.BRIGHTNESS_INVALID_FLOAT;
         private float mSdrBrightnessState = PowerManager.BRIGHTNESS_INVALID_FLOAT;
         private float mCurrentHdrSdrRatio = Float.NaN;
+        // Vmax: coalesce ratio updates during brightness ramps; each one makes HDR apps reallocate
+        private static final long HDR_SDR_RATIO_MIN_INTERVAL_MS = 500;
+        private static final long HDR_SDR_RATIO_SETTLE_MS = 150;
+        private float mPendingHdrSdrRatio = Float.NaN;
+        private long mLastHdrSdrRatioUpdateMs;
+        private final Runnable mPublishHdrSdrRatio = () -> {
+            synchronized (getSyncRoot()) {
+                publishHdrSdrRatioLocked(mPendingHdrSdrRatio);
+            }
+        };
         private int mDefaultModeId = INVALID_MODE_ID;
         private int mSystemPreferredModeId = INVALID_MODE_ID;
         private int mDefaultModeGroup;
@@ -284,6 +295,32 @@ final class LocalDisplayAdapter extends DisplayAdapter {
             mBacklightAdapter = mInjector.getBacklightAdapter(displayToken, isFirstDisplay,
                     mSurfaceControlProxy);
             mActiveSfDisplayModeAtStartId = dynamicInfo.activeDisplayModeId;
+        }
+
+        private void requestHdrSdrRatioLocked(float ratio) {
+            final Handler handler = getHandler();
+            handler.removeCallbacks(mPublishHdrSdrRatio);
+            if (BrightnessSynchronizer.floatEquals(mCurrentHdrSdrRatio, ratio)) {
+                return;
+            }
+            final long elapsed = SystemClock.uptimeMillis() - mLastHdrSdrRatioUpdateMs;
+            if (Float.isNaN(ratio) || Float.isNaN(mCurrentHdrSdrRatio)
+                    || elapsed >= HDR_SDR_RATIO_MIN_INTERVAL_MS) {
+                publishHdrSdrRatioLocked(ratio);
+                return;
+            }
+            mPendingHdrSdrRatio = ratio;
+            handler.postDelayed(mPublishHdrSdrRatio, Math.max(HDR_SDR_RATIO_SETTLE_MS,
+                    HDR_SDR_RATIO_MIN_INTERVAL_MS - elapsed));
+        }
+
+        private void publishHdrSdrRatioLocked(float ratio) {
+            mLastHdrSdrRatioUpdateMs = SystemClock.uptimeMillis();
+            if (BrightnessSynchronizer.floatEquals(mCurrentHdrSdrRatio, ratio)) {
+                return;
+            }
+            mCurrentHdrSdrRatio = ratio;
+            updateDeviceInfoLocked();
         }
 
         @Override
@@ -1028,12 +1065,8 @@ final class LocalDisplayAdapter extends DisplayAdapter {
                         } else {
                             newHdrSdrRatio = Float.NaN;
                         }
-                        if (!BrightnessSynchronizer.floatEquals(
-                                mCurrentHdrSdrRatio, newHdrSdrRatio)) {
-                            synchronized (getSyncRoot()) {
-                                mCurrentHdrSdrRatio = newHdrSdrRatio;
-                                updateDeviceInfoLocked();
-                            }
+                        synchronized (getSyncRoot()) {
+                            requestHdrSdrRatioLocked(newHdrSdrRatio);
                         }
                     }
 
