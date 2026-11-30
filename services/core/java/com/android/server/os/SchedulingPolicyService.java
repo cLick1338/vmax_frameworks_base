@@ -38,9 +38,8 @@ public class SchedulingPolicyService extends ISchedulingPolicyService.Stub {
     private static final int PRIORITY_MIN = 1;
     private static final int PRIORITY_MAX = 3;
 
-    private static final String[] MEDIA_PROCESS_NAMES = new String[] {
-            "media.swcodec", // /apex/com.android.media.swcodec/bin/mediaswcodec
-    };
+    // Vmax: media.swcodec keeps its own swcodec cpuset (init writepid)
+    private static final String[] MEDIA_PROCESS_NAMES = new String[] {};
     private final IBinder.DeathRecipient mDeathRecipient = new IBinder.DeathRecipient() {
         @Override
         public void binderDied() {
