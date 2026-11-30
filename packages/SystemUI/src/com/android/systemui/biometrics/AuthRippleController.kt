@@ -23,7 +23,11 @@ import android.content.Context
 import android.graphics.Point
 import android.hardware.biometrics.BiometricFingerprintConstants
 import android.hardware.biometrics.BiometricSourceType
+import android.os.PowerManager
 import android.util.DisplayMetrics
+import android.util.Log
+import android.view.Display
+import android.view.Surface
 import androidx.annotation.VisibleForTesting
 import androidx.lifecycle.repeatOnLifecycle
 import com.android.app.animation.Interpolators
@@ -55,6 +59,10 @@ import com.android.systemui.statusbar.policy.ConfigurationController
 import com.android.systemui.statusbar.policy.KeyguardStateController
 import com.android.systemui.util.ViewController
 import java.io.PrintWriter
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Provider
 
@@ -107,6 +115,18 @@ constructor(
     private val revealDelayFinished = Runnable {
         revealDelayElapsed = true
         maybeStartLightReveal()
+    }
+
+    // Knock-on (touch firmware double tap) wakes arrive as a wake key; position comes from sysfs
+    private val knockPositionPath =
+        sysuiContext.resources.getString(R.string.config_knockWakePositionPath)
+    private val knockExecutor by lazy {
+        Executors.newSingleThreadExecutor { Thread(it, "KnockReveal").apply { isDaemon = true } }
+    }
+    private var knockRead: Future<Point?>? = null
+    // Never leave the scrim closed if screen-on is missed
+    private val knockRevealTimeout = Runnable {
+        if (lightRevealScrimAnimator == null) cancelLightReveal()
     }
 
     private var udfpsController: UdfpsController? = null
@@ -255,6 +275,80 @@ constructor(
         maybeStartLightReveal()
     }
 
+    override fun onStartedWakingUp() {
+        if (
+            lightRevealMigration() ||
+                ownedReveal != null ||
+                knockPositionPath.isEmpty() ||
+                wakefulnessLifecycle.lastWakeReason != PowerManager.WAKE_REASON_WAKE_KEY
+        ) {
+            return
+        }
+        val display = mView.display ?: return
+        val point = readKnockPosition()?.let { scaleKnockPosition(it, display) } ?: return
+        val size = Point().also { display.getRealSize(it) }
+        val reveal =
+            CircleReveal(
+                point.x,
+                point.y,
+                0,
+                Math.max(
+                    Math.max(point.x, size.x - point.x),
+                    Math.max(point.y, size.y - point.y),
+                ),
+            )
+        logger.showingUnlockRippleAt(point.x, point.y, "Knock wake reveal")
+        ownedReveal = reveal
+        waitForScreenOn = true
+        revealDelayElapsed = true
+        notificationShadeWindowController.setForcePluginOpen(true, lightRevealWindowToken)
+        lightRevealScrim.revealAmount = 0f
+        lightRevealScrim.revealEffect = reveal
+        lightRevealScrim.postDelayed(knockRevealTimeout, KNOCK_REVEAL_TIMEOUT)
+        maybeStartLightReveal()
+    }
+
+    // The node clears on read; bound the wait so a busy touch driver can't stall the wake
+    private fun readKnockPosition(): Point? {
+        if (knockRead?.isDone == false) return null
+        val read =
+            knockExecutor.submit<Point?> { parseKnockPosition(File(knockPositionPath).readText()) }
+        knockRead = read
+        return try {
+            read.get(KNOCK_READ_TIMEOUT, TimeUnit.MILLISECONDS)
+        } catch (e: Exception) {
+            Log.w(TAG, "Knock position read failed: $e")
+            null
+        }
+    }
+
+    // Last "x y" line; 0,0 means already consumed
+    private fun parseKnockPosition(data: String): Point? =
+        data
+            .lineSequence()
+            .mapNotNull { line ->
+                val xy = line.trim().split(Regex("\\s+"))
+                if (xy.size != 2) return@mapNotNull null
+                val x = xy[0].toIntOrNull() ?: return@mapNotNull null
+                val y = xy[1].toIntOrNull() ?: return@mapNotNull null
+                Point(x, y).takeIf { x > 0 || y > 0 }
+            }
+            .lastOrNull()
+
+    // Touch panel reports in native-mode pixels, portrait
+    private fun scaleKnockPosition(point: Point, display: Display): Point? {
+        if (display.rotation != Surface.ROTATION_0) return null
+        val native = display.supportedModes.maxByOrNull { it.physicalWidth } ?: return null
+        if (point.x !in 0 until native.physicalWidth || point.y !in 0 until native.physicalHeight) {
+            return null
+        }
+        val size = Point().also { display.getRealSize(it) }
+        return Point(
+            point.x * size.x / native.physicalWidth,
+            point.y * size.y / native.physicalHeight,
+        )
+    }
+
     private fun maybeStartLightReveal() {
         val effect = ownedReveal ?: return
         if (
@@ -293,6 +387,7 @@ constructor(
 
     private fun finishLightReveal() {
         lightRevealScrim.removeCallbacks(revealDelayFinished)
+        lightRevealScrim.removeCallbacks(knockRevealTimeout)
         if (ownedReveal != null && lightRevealScrim.revealEffect == ownedReveal) {
             lightRevealScrim.revealAmount = 1f
             lightRevealScrim.revealEffect = LiftReveal
@@ -482,6 +577,8 @@ constructor(
 
     companion object {
         const val RIPPLE_ANIMATION_DURATION: Long = 600
+        const val KNOCK_READ_TIMEOUT: Long = 20
+        const val KNOCK_REVEAL_TIMEOUT: Long = 1000
         const val TAG = "AuthRippleController"
     }
 }

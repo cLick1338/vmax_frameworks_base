@@ -76,4 +76,7 @@
 
     <!-- Whether to play turbulence noise after clicking the play button -->
     <bool name="config_turbulenceNoise">true</bool>
+
+    <!-- Sysfs node holding the last knock-on wake position ("x y" lines, native panel pixels) -->
+    <string name="config_knockWakePositionPath" translatable="false"></string>
 </resources>
