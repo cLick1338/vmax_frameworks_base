@@ -106,7 +106,8 @@ public class DozeServiceHostTest extends SysuiTestCase {
                 () -> mBiometricUnlockController, () -> mAssistManager, mDozeScrimController,
                 mKeyguardUpdateMonitor, mPulseExpansionHandler, mNotificationShadeWindowController,
                 mNotificationWakeUpCoordinator, mAuthController,
-                mShadeLockscreenInteractor, mDozeInteractor);
+                mShadeLockscreenInteractor, mDozeInteractor,
+                mock(com.android.systemui.shade.EdgeLightViewController.class));
 
         mDozeServiceHost.initialize(
                 mCentralSurfaces,

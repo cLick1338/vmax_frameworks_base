@@ -770,7 +770,8 @@ public class NotificationPanelViewControllerBaseTest extends SysuiTestCase {
                 mNaturalScrollingSettingObserver,
                 mMSDLPlayer,
                 mBrightnessMirrorShowingInteractor,
-                mContext);
+                mContext,
+                mock(EdgeLightViewController.class));
         mNotificationPanelViewController.initDependencies(
                 mCentralSurfaces,
                 null,
