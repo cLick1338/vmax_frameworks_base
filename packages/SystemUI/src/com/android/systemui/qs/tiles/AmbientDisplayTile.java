@@ -53,6 +53,9 @@ import javax.inject.Inject;
 /** Quick settings tile: Ambient Display **/
 public class AmbientDisplayTile extends QSTileImpl<BooleanState> {
 
+    private static final String DOZE_SETTINGS_ACTION =
+            "org.lineageos.settings.device.DOZE_SETTINGS";
+
     public static final String TILE_SPEC = "ambient_display";
 
     private final Icon mIcon = ResourceIcon.get(R.drawable.ic_qs_ambient_display);
@@ -123,6 +126,9 @@ public class AmbientDisplayTile extends QSTileImpl<BooleanState> {
 
     @Override
     public Intent getLongClickIntent() {
+        //Vmax: open the device ambient display screen when one exists
+        Intent doze = new Intent(DOZE_SETTINGS_ACTION);
+        if (doze.resolveActivity(mContext.getPackageManager()) != null) return doze;
         return new Intent(Settings.ACTION_DISPLAY_SETTINGS);
     }
 
