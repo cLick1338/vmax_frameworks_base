@@ -29,6 +29,7 @@ import android.util.Log
 import android.view.animation.Animation
 
 import androidx.annotation.GuardedBy
+import androidx.core.graphics.ColorUtils
 
 import com.android.settingslib.Utils
 import com.android.systemui.dagger.SysUISingleton
@@ -84,7 +85,7 @@ class EdgeLightViewController @Inject constructor(
     private var edgeLightEnabled = false
 
     @GuardedBy("settingsMutex")
-    private var colorMode = ColorMode.ACCENT
+    private var colorMode = ColorMode.NOTIFICATION
 
     // Whether to always trigger edge light on pulse even if it
     // is not because notification was posted. For example: tap to wake
@@ -170,7 +171,7 @@ class EdgeLightViewController @Inject constructor(
 
     private suspend fun isEdgeLightEnabled(): Boolean {
         return withContext(Dispatchers.IO) {
-            systemSettings.getIntForUser(EDGE_LIGHT_ENABLED, 0, UserHandle.USER_CURRENT) == 1
+            systemSettings.getIntForUser(EDGE_LIGHT_ENABLED, DEFAULT_ENABLED, UserHandle.USER_CURRENT) == 1
         }
     }
 
@@ -188,7 +189,7 @@ class EdgeLightViewController @Inject constructor(
         val repeat = withContext(Dispatchers.IO) {
             systemSettings.getIntForUser(
                 EDGE_LIGHT_REPEAT_ANIMATION,
-                0,
+                DEFAULT_REPEAT_ANIMATION,
                 UserHandle.USER_CURRENT
             ) == 1
         }
@@ -199,11 +200,11 @@ class EdgeLightViewController @Inject constructor(
         val colorModeInt = withContext(Dispatchers.IO) {
             systemSettings.getIntForUser(
                 EDGE_LIGHT_COLOR_MODE,
-                0,
+                DEFAULT_COLOR_MODE,
                 UserHandle.USER_CURRENT
             )
         }
-        return ColorMode.values().find { it.ordinal == colorModeInt } ?: ColorMode.ACCENT
+        return ColorMode.values().find { it.ordinal == colorModeInt } ?: ColorMode.NOTIFICATION
     }
 
     private suspend fun getCustomColor(): Int {
@@ -250,11 +251,20 @@ class EdgeLightViewController @Inject constructor(
         coroutineScope.launch {
             settingsMutex.withLock {
                 if (colorMode == ColorMode.NOTIFICATION) {
-                    edgeLightView?.setColor(sbn.notification.color)
+                    edgeLightView?.setColor(visibleNotificationColor(sbn.notification.color))
                 }
                 if (screenOn && pulsing) show()
             }
         }
+    }
+
+    // Unset (transparent) app color falls back to accent; dark colors are lifted to stay visible on black
+    private fun visibleNotificationColor(color: Int): Int {
+        if (Color.alpha(color) == 0) return Utils.getColorAccentDefaultColor(context)
+        val hsl = FloatArray(3)
+        ColorUtils.colorToHSL(color, hsl)
+        hsl[2] = hsl[2].coerceAtLeast(MIN_NOTIFICATION_LIGHTNESS)
+        return ColorUtils.HSLToColor(hsl) // HSLToColor is always opaque
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification, rankingMap: RankingMap) {
@@ -355,6 +365,7 @@ class EdgeLightViewController @Inject constructor(
         private val DEBUG = Log.isLoggable(TAG, Log.DEBUG)
 
         private const val COLLAPSE_ANIMATION_DURATION = 700L
+        private const val MIN_NOTIFICATION_LIGHTNESS = 0.5f
 
         // Settings.System keys, kept local so only SystemUI needs rebuilding
         const val EDGE_LIGHT_ENABLED = "edge_light_enabled"
@@ -362,6 +373,11 @@ class EdgeLightViewController @Inject constructor(
         const val EDGE_LIGHT_REPEAT_ANIMATION = "edge_light_repeat_animation"
         const val EDGE_LIGHT_COLOR_MODE = "edge_light_color_mode" // 0 accent, 1 notification, 2 wallpaper, 3 custom
         const val EDGE_LIGHT_CUSTOM_COLOR = "edge_light_custom_color"
+
+        // ROM defaults, mirrored in LGDoze EdgeLight
+        private const val DEFAULT_ENABLED = 1
+        private const val DEFAULT_COLOR_MODE = 1 // notification
+        private const val DEFAULT_REPEAT_ANIMATION = 1
 
         private fun logD(msg: String) {
             if (DEBUG) Log.d(TAG, msg)
