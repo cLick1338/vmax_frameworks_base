@@ -622,6 +622,8 @@ constructor(
     override fun onHeadsUpStateChanged(entry: NotificationEntry, isHeadsUp: Boolean) {
         var animate = shouldAnimateVisibility()
         if (!isHeadsUp) {
+            // Without always-on the pulse fades to black, fade the row along with it
+            animate = animate || (pulsing && !dozeParameters.alwaysOn)
             if (outputLinearDozeAmount != 0.0f && linearVisibilityAmount != 0.0f) {
                 if (entry.isRowDismissed) {
                     // if we animate, we see the shelf briefly visible. Instead we fully animate

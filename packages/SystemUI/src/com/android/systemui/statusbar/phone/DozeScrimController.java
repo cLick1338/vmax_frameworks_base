@@ -17,6 +17,7 @@
 package com.android.systemui.statusbar.phone;
 
 import android.annotation.NonNull;
+import android.annotation.Nullable;
 import android.os.Handler;
 
 import com.android.internal.annotations.VisibleForTesting;
@@ -41,6 +42,7 @@ public class DozeScrimController implements StateListener {
     private boolean mDozing;
     private DozeHost.PulseCallback mPulseCallback;
     private int mPulseReason;
+    @Nullable private ScrimController mScrimController;
 
     private final ScrimController.Callback mScrimCallback = new ScrimController.Callback() {
         @Override
@@ -69,9 +71,7 @@ public class DozeScrimController implements StateListener {
             // Dock also controls the time out by self.
             if (mPulseReason != DozeLog.PULSE_REASON_NOTIFICATION
                     && mPulseReason != DozeLog.PULSE_REASON_DOCKING) {
-                mHandler.postDelayed(mPulseOut, mDozeParameters.getPulseVisibleDuration());
-                mHandler.postDelayed(mPulseOutExtended,
-                        mDozeParameters.getPulseVisibleDurationExtended());
+                schedulePulseOut();
             }
         }
 
@@ -94,6 +94,10 @@ public class DozeScrimController implements StateListener {
         // Never expected to be destroyed
         statusBarStateController.addCallback(this);
         mDozeLog = dozeLog;
+    }
+
+    void setScrimController(ScrimController scrimController) {
+        mScrimController = scrimController;
     }
 
     @VisibleForTesting
@@ -148,6 +152,21 @@ public class DozeScrimController implements StateListener {
 
     public void extendPulse() {
         mHandler.removeCallbacks(mPulseOut);
+        if (isFadingOut()) {
+            // The timeouts are already used up, start over
+            mScrimController.revertPulseFadeOut();
+            schedulePulseOut();
+        }
+    }
+
+    private void schedulePulseOut() {
+        mHandler.postDelayed(mPulseOut, mDozeParameters.getPulseVisibleDuration());
+        mHandler.postDelayed(mPulseOutExtended,
+                mDozeParameters.getPulseVisibleDurationExtended());
+    }
+
+    private boolean isFadingOut() {
+        return mScrimController != null && mScrimController.isPulseFadingOut();
     }
 
     /**
@@ -156,6 +175,9 @@ public class DozeScrimController implements StateListener {
     public void cancelPendingPulseTimeout() {
         mHandler.removeCallbacks(mPulseOut);
         mHandler.removeCallbacks(mPulseOutExtended);
+        if (isFadingOut()) {
+            mScrimController.revertPulseFadeOut();
+        }
     }
 
     private void cancelPulsing() {
@@ -169,6 +191,9 @@ public class DozeScrimController implements StateListener {
 
     private void pulseFinished() {
         if (mPulseCallback != null) {
+            mHandler.removeCallbacks(mPulseOut);
+            mHandler.removeCallbacks(mPulseOutExtended);
+            if (mScrimController != null) mScrimController.stopPulseFadeOut();
             mDozeLog.tracePulseFinish();
             mPulseCallback.onPulseFinished();
             mPulseCallback = null;
@@ -188,8 +213,16 @@ public class DozeScrimController implements StateListener {
         public void run() {
             mHandler.removeCallbacks(mPulseOut);
             mHandler.removeCallbacks(mPulseOutExtended);
+            if (isFadingOut()) return;
             mDozeLog.tracePulseEvent("out", mDozing, mPulseReason);
             if (!mDozing) return;
+            // With always-on the display stays on after the pulse, so only fade without it
+            if (mPulseCallback != null && mScrimController != null
+                    && !mDozeParameters.getAlwaysOn()
+                    && mScrimController.startPulseFadeOut(mDozeParameters.getPulseOutDuration(),
+                            DozeScrimController.this::pulseFinished)) {
+                return;
+            }
             pulseFinished();
         }
     };

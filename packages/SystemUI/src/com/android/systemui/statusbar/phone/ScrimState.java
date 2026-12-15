@@ -230,7 +230,8 @@ public enum ScrimState {
             mFrontTint = mBackgroundColor;
             mBlankScreen = mDisplayRequiresBlanking;
             mAnimationDuration = mWakeLockScreenSensorActive
-                    ? ScrimController.ANIMATION_DURATION_LONG : ScrimController.ANIMATION_DURATION;
+                    ? ScrimController.ANIMATION_DURATION_LONG
+                    : mDozeParameters.getPulseInDuration();
         }
     },
 

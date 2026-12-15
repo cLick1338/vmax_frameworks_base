@@ -43,6 +43,7 @@ import android.view.animation.Interpolator;
 import androidx.annotation.FloatRange;
 import androidx.annotation.Nullable;
 
+import com.android.app.animation.Interpolators;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.colorextraction.ColorExtractor.GradientColors;
 import com.android.internal.graphics.ColorUtils;
@@ -265,6 +266,7 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
 
     // Scrim blanking callbacks
     private Runnable mPendingFrameCallback;
+    @Nullable private ValueAnimator mPulseOutAnimator;
     private Runnable mBlankingTransitionRunnable;
 
     private final WakeLock mWakeLock;
@@ -553,6 +555,7 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
             throw new IllegalArgumentException("Cannot change to UNINITIALIZED.");
         }
 
+        stopPulseFadeOut();
         final ScrimState oldState = mState;
         mState = state;
         Trace.traceCounter(Trace.TRACE_TAG_APP, "scrim_state", mState.ordinal());
@@ -1139,7 +1142,62 @@ public class ScrimController implements ViewTreeObserver.OnPreDrawListener, Dump
             return true;
         }
 
-        return mState == ScrimState.PULSING;
+        return mState == ScrimState.PULSING && !isPulseFadingOut();
+    }
+
+    /**
+     * Fades the front scrim to black at the end of a pulse, then runs {@code onFaded}.
+     *
+     * @return false if the pulse isn't visible, so there is nothing to fade.
+     */
+    boolean startPulseFadeOut(long duration, Runnable onFaded) {
+        if (mState != ScrimState.PULSING || mBlankScreen || mPendingFrameCallback != null
+                || mScrimInFront == null || mScrimInFront.getViewAlpha() == 1f) {
+            return false;
+        }
+        stopPulseFadeOut();
+        ValueAnimator fadeIn = ViewState.getChildTag(mScrimInFront, TAG_KEY_ANIM);
+        cancelAnimator(fadeIn);
+
+        final ValueAnimator anim = ValueAnimator.ofFloat(mScrimInFront.getViewAlpha(), 1f);
+        mPulseOutAnimator = anim;
+        anim.addUpdateListener(animation -> {
+            if (mPulseOutAnimator != anim) return;
+            // Keep the target in sync so updateScrims() doesn't fight the fade
+            mInFrontAlpha = (float) animation.getAnimatedValue();
+            updateScrimColor(mScrimInFront, mInFrontAlpha, mInFrontTint);
+        });
+        anim.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (mPulseOutAnimator != anim) return; // cancelled
+                mPulseOutAnimator = null;
+                onFaded.run();
+            }
+        });
+        anim.setInterpolator(Interpolators.FAST_OUT_SLOW_IN);
+        anim.setDuration(duration);
+        anim.start();
+        return true;
+    }
+
+    boolean isPulseFadingOut() {
+        return mPulseOutAnimator != null;
+    }
+
+    /** Stops the fade and brings the pulse back. */
+    void revertPulseFadeOut() {
+        if (!isPulseFadingOut()) return;
+        stopPulseFadeOut();
+        mInFrontAlpha = mState.getFrontAlpha();
+        updateScrims();
+    }
+
+    /** Stops the fade where it is, without running its end action. */
+    void stopPulseFadeOut() {
+        ValueAnimator anim = mPulseOutAnimator;
+        mPulseOutAnimator = null;
+        cancelAnimator(anim);
     }
 
     /**
